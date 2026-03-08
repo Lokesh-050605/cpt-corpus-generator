@@ -1,0 +1,34 @@
+# Core LLM / LangChain
+google-generativeai>=0.5.0
+langchain>=0.2.0
+langchain-google-genai>=1.0.0
+langgraph>=0.1.0
+
+# Document parsing
+PyPDF2>=3.0.0
+pdfplumber>=0.10.0
+python-docx>=1.1.0
+beautifulsoup4>=4.12.0
+html2text>=2024.0.0
+markdown>=3.5.0
+
+# OCR — scanned PDF support
+pytesseract>=0.3.10          # requires Tesseract binary: apt-get install tesseract-ocr
+Pillow>=10.0.0               # PIL — image handling
+PyMuPDF>=1.23.0              # fitz — fast PDF rasterisation for OCR
+easyocr>=1.7.0               # GPU-optional fallback OCR engine
+
+# Web research
+duckduckgo-search>=5.0.0
+trafilatura>=1.8.0
+requests>=2.31.0
+
+# NLP utilities
+nltk>=3.8.0
+
+# CLI / UX
+colorama>=0.4.6
+python-dotenv>=1.0.0
+
+# Typing & utilities
+typing-extensions>=4.9.0

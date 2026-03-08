@@ -1,0 +1,447 @@
+## COMPLAINTS
+
+**Definition:** Complaints represent expressions of dissatisfaction, problems, or negative feedback articulated by users regarding a product, service, or experience. In the context of our SLM model, complaints are the raw, unstructured text input requiring parsing and categorization. Successfully identifying and understanding complaints is crucial for automated issue resolution and service improvement.
+
+**Key Characteristics:**
+
+*   **Varied Language:** Complaints can range from formal, detailed descriptions to informal, emotionally charged statements.
+*   **Implicit Information:** Often, the core issue isn't explicitly stated, requiring inference.
+*   **Multi-Issue:** A single complaint may contain multiple, interwoven problems.
+*   **Subjectivity:** Sentiment and perceived severity vary greatly between users.
+
+**Practical Example/Use-Case:** A user submits: "My internet has been cutting out *all* day! I can't work from home and this is costing me money. Seriously frustrating!". The SLM model needs to identify this as a complaint, categorize it as an "Internet Connectivity" issue, and extract details like "intermittent outages" and "work from home impact".
+
+**Related terms:** Issues, Feedback, Tickets, Grievances, User Input, Sentiment, Problem Reports.
+
+---
+
+## IV - Interactive Voice Response
+
+**Definition:** IV (Interactive Voice Response) refers to a technology that allows users to interact with a computer system using voice commands and/or DTMF (Dual-Tone Multi-Frequency) signals pressed on a telephone keypad. It’s commonly used as a front-end for customer service, automating initial interactions before connecting to a live agent. In the context of complaint parsing, understanding if a complaint *originated* from an IV interaction is crucial context.
+
+**Key Characteristics:**
+
+*   Automated system – requires no live agent initially.
+*   Voice and/or keypad input – offers multiple interaction methods.
+*   Menu-driven – guides users through options.
+*   Often integrates with backend databases – can provide personalized information.
+
+**Practical Example/Use-Case:** A user calls a support line and interacts with an IVR system, stating "I'm having trouble with my internet service." The SLM needs to identify this complaint *came from* an IVR interaction, potentially influencing how the complaint is categorized (e.g., prioritizing based on IVR self-service failure).
+
+**Related terms:** DTMF, Call Center, Speech Recognition, ASR, Natural Language Understanding, Complaint Source, Channel.
+
+---
+
+## HANDLING
+
+**Definition:** In the context of Service Level Management (SLM) and complaint parsing, "HANDLING" refers to the specific actions or processes initiated in response to a user complaint. It encompasses everything from initial acknowledgement and investigation to resolution and follow-up, representing *how* the complaint is managed throughout its lifecycle. Effectively identifying the handling stage is crucial for accurate complaint categorization and automated workflow assignment.
+
+**Key Characteristics:**
+
+*   Often expressed using verbs (e.g., investigating, escalating, resolving).
+*   Can indicate the *responsible party* for the complaint (e.g., "handled by support team").
+*   Frequently linked to a specific *timeframe* or *status* update.
+*   May imply a particular *severity* level based on the handling required.
+
+**Practical Example/Use-Case:** 
+A user complaint stating: "My internet is down and the technician is *investigating* the issue." Here, "investigating" signifies the HANDLING being performed. The SLM model would extract "investigating" and map it to a specific workflow stage.
+
+**Related terms:** RESOLUTION, ESCALATION, INVESTIGATION, STATUS, WORKFLOW, COMPLAINT LIFECYCLE, PROCESSING.
+
+---
+
+## e-mail
+
+**Definition:** Electronic mail, commonly known as e-mail, is a method of exchanging digital messages between people using electronic devices. Within the context of our SLM system, e-mails frequently represent the initial channel through which user complaints are submitted, containing valuable textual data for parsing.
+
+**Key Characteristics:**
+
+*   Often contains a formal or semi-formal writing style.
+*   May include headers with metadata (sender, recipient, date, subject).
+*   Can contain rich text formatting (bold, italics, lists) or attachments.
+*   Subject lines often provide a concise summary of the complaint.
+*   Varying lengths, from short notes to detailed descriptions.
+
+**Practical Example/Use-Case:** A user sends an e-mail to support@example.com stating: "My internet service has been down since yesterday morning. I've tried restarting my modem multiple times with no luck. Please help!". Our SLM model will parse this e-mail to extract key information like "internet service down", "yesterday morning", and "modem restart" to populate a structured JSON object for ticket creation.
+
+**Related terms:** ticket, complaint, text data, inbox, subject line, attachment, communication channel.
+
+---
+
+## Slot Filling
+
+**Definition:** Slot Filling is the task of identifying and extracting structured data (values) from unstructured or semi-structured text and mapping them to predefined categories (slots). In the context of complaint parsing, it means recognizing key pieces of information within a user’s complaint – like product name, issue type, or date of purchase – and assigning them to corresponding fields in a structured JSON format. This allows downstream systems to understand and act upon the complaint efficiently.
+
+**Key Characteristics:**
+
+*   Focuses on *what* information is present, not necessarily *how* it’s phrased.
+*   Relies on predefined slot schemas (the expected data fields).
+*   Often used in conjunction with Intent Recognition.
+*   Can handle variations in user language and phrasing.
+
+**Practical Example/Use-Case:**
+
+User Complaint: "My Galaxy S23 screen cracked last week and I need a repair."
+
+Slot Filling would extract: 
+`{“product”: “Galaxy S23”, “issue_type”: “screen crack”, “resolution_request”: “repair”, “date_of_incident”: “last week”}`
+
+**Related terms:** Intent Recognition, Named Entity Recognition (NER), Information Extraction, JSON, Schema, Utterance.
+
+---
+
+## OBJECTIVE
+
+**Definition:** In the context of our SLM model, the *Objective* refers to the specific, desired outcome or intent expressed within a user complaint. Identifying the objective is crucial for understanding *what* the user wants to achieve through their complaint – are they seeking a refund, reporting a bug, requesting assistance, or something else? Accurately determining the objective allows for efficient routing and resolution.
+
+**Key Characteristics:**
+
+*   **Action-oriented:** Objectives typically imply a desired action.
+*   **User-centric:** Focused on the user’s goal, not the system’s state.
+*   **Single per complaint:** While a complaint may *describe* multiple issues, it usually has one primary objective.
+*   **Categorical:** Objectives fall into predefined categories (e.g., Refund, Technical Support, Feature Request).
+
+**Practical Example/Use-Case:** 
+A user writes: "My order hasn't arrived and it's past the delivery date!" The *Objective* would be classified as "Delivery Issue" or potentially "Order Inquiry," triggering a workflow to investigate the shipment status.
+
+**Related terms:** Intent, Complaint Category, Resolution, User Need, Goal.
+
+---
+
+## SEBI
+
+**Definition:** SEBI, or **S**entence **E**mbedding **B**ased **I**ntention classification, is a technique used within our SLM pipeline to initially categorize the *overall* user complaint. It leverages pre-trained sentence embeddings to represent the semantic meaning of the user’s input, then uses a classifier to predict the primary intent behind the message – for example, a request for a refund, a report of a broken feature, or a general inquiry. This provides a high-level understanding *before* detailed entity extraction.
+
+**Key Characteristics:**
+
+*   Utilizes sentence-level representations (embeddings).
+*   Focuses on broad intent, not specific details.
+*   Relatively fast and efficient for initial triage.
+*   Requires a pre-trained embedding model (e.g., Sentence Transformers).
+
+**Practical Example/Use-Case:** A user types "My order hasn't arrived and it's been a week!". SEBI would classify this as "Delivery Issue" before further processing extracts details like order number and expected delivery date.
+
+**Related terms:** Intent Classification, Sentence Embeddings, Zero-shot Classification, NER (Named Entity Recognition), Complaint Categorization.
+
+---
+
+## Well-Defined
+
+**Definition:** In the context of SLM model training, “well-defined” refers to data elements – like intents, entities, or complaint categories – that have clear, unambiguous boundaries and consistent characteristics. A well-defined element allows the model to reliably recognize and categorize user complaints with high accuracy. Essentially, it means the concept is easily distinguishable from others.
+
+**Key Characteristics:**
+
+*   **Clear Boundaries:** Easily separated from similar concepts.
+*   **Consistent Attributes:** Exhibits predictable features across different examples.
+*   **Minimal Ambiguity:** Limited overlap or confusion with other categories.
+*   **Sufficient Examples:** Represented by a robust and varied training dataset.
+
+**Practical Example/Use-Case:**  Instead of a broad "Billing Issue" category, a *well-defined* category might be "Incorrect Charge Amount - Overbilled," specifying the *type* of billing issue. This allows the SLM to accurately extract the specific problem for automated resolution.
+
+**Related terms:** Granularity, Ambiguity, Data Annotation, Intent, Entity, Category, Labeling Consistency.
+
+---
+
+## SOP - Standard Operating Procedure
+
+**Definition:** An SOP is a detailed, step-by-step instruction set documenting a routine activity. In the context of SLM, SOPs define *how* specific complaint types should be categorized and the expected data fields to populate within the structured JSON output. They ensure consistency in complaint handling and data extraction.
+
+**Key Characteristics:**
+
+*   **Detailed:** Leaves no room for interpretation; specifies each action.
+*   **Repeatable:** Designed to be followed consistently by different users.
+*   **Documented:** Written and readily available for reference.
+*   **Complaint-Specific:** Tailored to a particular issue or complaint category.
+
+**Practical Example/Use-Case:** An SOP for “Billing Dispute - Incorrect Charge” would outline: 1) Identify keywords like "bill," "charge," "incorrect," 2) Extract account number, amount disputed, and date of charge, 3) Populate the JSON with fields like `complaint_type: "billing_dispute"`, `dispute_reason: "incorrect_charge"`, `amount: [value]`, etc.
+
+**Related terms:** Workflow, Guideline, Process Documentation, Knowledge Base, Intent, Entity.
+
+---
+
+## ODR - Out-of-Domain Request
+
+**Definition:** ODR refers to user inputs or complaints that fall outside the scope of issues our SLM model is trained to handle. These requests are not related to the products or services our system supports, or are phrased in a way the model doesn’t understand as a valid complaint. Identifying ODR is crucial for preventing incorrect parsing and ensuring the system doesn’t attempt to process irrelevant information.
+
+**Key Characteristics:**
+
+*   Often contains requests for general information (e.g., weather, news).
+*   May relate to entirely different companies or products.
+*   Can be phrased as questions instead of complaints.
+*   Typically lacks keywords associated with supported issues.
+
+**Practical Example/Use-Case:** A user types "What's the capital of France?". This is an ODR because it’s a general knowledge question, unrelated to any product support issue. The SLM should flag this as ODR and *not* attempt to parse it into a complaint structure.
+
+**Related terms:** Intent Detection, Domain Classification, In-Scope Request, Fallback Intent, NLU (Natural Language Understanding).
+
+---
+
+## CONTENTS
+
+**Definition:** In the context of our SLM model, “CONTENTS” refers to the core subject matter or specific details *within* a user complaint. It represents the actual issue being reported, stripped of framing language like politeness markers or requests for help. Accurately identifying the CONTENTS is crucial for structuring the complaint into a parsable JSON format.
+
+**Key Characteristics:**
+
+*   **Specificity:** Focuses on *what* is wrong, not *how* the user feels about it.
+*   **Granularity:** Can range from broad categories (e.g., “billing issue”) to highly specific details (e.g., “incorrect charge of $25 on July 15th”).
+*   **Extractable:** Should be identifiable as a distinct piece of information within the complaint text.
+*   **Variable Length:** The CONTENTS can be a single word or a complex phrase.
+
+**Practical Example/Use-Case:** 
+
+User Complaint: "Hi, I'm really frustrated because my internet service has been down all morning!" 
+
+Extracted CONTENTS: "internet service down"
+
+**Related terms:** Intent, Entities, Complaint Topic, Issue, Problem Description, JSON Payload.
+
+---
+
+## DRIVING
+
+**Definition:** In the context of user complaints, "DRIVING" refers to issues specifically related to the *operation of the vehicle itself* while in motion. This encompasses problems experienced *during* the act of driving, rather than pre-start or parking related concerns. Identifying "DRIVING" as a key aspect allows for focused complaint categorization and routing.
+
+**Key Characteristics:**
+
+*   Occurs *while the vehicle is actively being driven*.
+*   Relates to vehicle performance – acceleration, braking, steering, handling.
+*   Often involves sensations felt *by the driver* (vibrations, noises, unusual behavior).
+*   Can indicate safety-critical issues.
+
+**Practical Example/Use-Case:** A user complaint stating, "My car shakes violently when I get above 60 mph," would be flagged as relating to "DRIVING" as it describes a problem experienced *during* vehicle operation. This would trigger routing to a specialist team focused on vehicle dynamics.
+
+**Related terms:** Acceleration, Braking, Steering, Handling, Vehicle Performance, Engine, Transmission, Safety, Ride Quality.
+
+---
+
+## OR
+
+**Definition:** In the context of our SLM model, “OR” represents a logical disjunction used within user complaint parsing rules. It allows the model to identify instances where *either* one condition *or* another condition is met, expanding the flexibility of intent recognition and entity extraction. Essentially, it broadens the scope of a rule to capture variations in user phrasing.
+
+**Key Characteristics:**
+
+*   Represents a boolean “either/or” relationship.
+*   Used to define alternative phrasing for the same intent or entity.
+*   Increases rule coverage without needing to explicitly list every possible variation.
+*   Evaluates to true if at least one of the conditions is true.
+
+**Practical Example/Use-Case:** 
+
+A rule might be defined as: `IF complaint CONTAINS ("broken", "damaged") OR complaint CONTAINS ("not working") THEN intent = "product_malfunction"`. This rule flags a complaint as a product malfunction if the user uses *either* "broken" or "damaged" *or* "not working".
+
+**Related terms:** AND, NOT, Boolean Logic, Rule Engine, Intent Recognition, Entity Extraction.
+
+---
+
+## CAUSE
+
+**Definition:** In the context of complaint parsing for Service Level Management (SLM), *CAUSE* refers to the underlying reason *why* a user is experiencing an issue. Identifying the cause is crucial for accurate complaint categorization and routing to the appropriate resolution team. It moves beyond simply *what* is broken to *why* it’s broken.
+
+**Key Characteristics:**
+
+*   Often expressed as a technical failure, process breakdown, or user error.
+*   Can be a direct result of a system event (e.g., server outage) or a more complex chain of events.
+*   May require inference from the user’s description – the cause isn’t always explicitly stated.
+*   Is a key field for driving automated resolution workflows.
+
+**Practical Example/Use-Case:**
+
+User Complaint: "My internet is down and I can't access the application." 
+Extracted CAUSE: "Network Outage" (even if the user only reported "internet down").
+
+**Related terms:** PROBLEM, SYMPTOM, RESOLUTION, IMPACT, ROOT CAUSE, ISSUE TYPE.
+
+---
+
+## QUERY
+
+**Definition:** In the context of our SLM system, a QUERY represents the raw, unstructured text input provided by a user detailing their complaint or issue. This is the initial data point the model receives and aims to understand before converting it into a structured format. Essentially, it’s the user’s voice needing translation.
+
+**Key Characteristics:**
+
+*   Can vary significantly in length and complexity.
+*   Often contains colloquial language, slang, and misspellings.
+*   May include multiple issues or requests within a single input.
+*   Lacks pre-defined structure; requires parsing.
+*   Can be submitted via text, voice, or other input methods.
+
+**Practical Example/Use-Case:** A user types: "My internet is SO slow! Keeps cutting out during Zoom meetings. Really frustrating! And the bill seems high this month too." This entire sentence is the QUERY.
+
+**Related terms:** Utterance, Input Text, Complaint, Raw Text, User Input, Intent.
+
+---
+
+**SREIL** (*[No full form readily available, potentially stands for a company name]*): SREIL refers to the entity responsible for developing the SLM model used to parse user complaints into structured JSON data.
+*Domain*: User Complaint Parsing & Service Level Management (SLM)
+*Example*: The SREIL team is currently focused on improving the accuracy of the complaint categorization within the SLM model.
+
+---
+
+**SOP** (*Standard Operating Procedure*): A set of step-by-step instructions compiled by a subject matter expert to help users perform complex tasks consistently and accurately.
+*Domain*: Complaint Parsing & SLM Modeling
+*Example*: The team developed a detailed SOP for categorizing complaints related to billing issues, ensuring consistent JSON output from the SLM model.
+
+---
+
+## Domain Overview: Customer Complaint Parsing for Structured Data Extraction
+
+### 1. What the Domain Is and Why It Matters
+
+This domain focuses on the automated understanding and structured extraction of information from customer complaints expressed in natural language. It sits at the intersection of Natural Language Processing (NLP), specifically within the subfields of Information Extraction (IE) and Sentiment Analysis, and Customer Relationship Management (CRM).  Essentially, it’s about turning free-text complaints – received via email, chat, surveys, social media, or phone transcripts – into machine-readable data.
+
+The importance of this domain is rapidly increasing for several key reasons. Firstly, the *volume* of customer complaints is enormous and constantly growing.  Businesses receive complaints through a multitude of channels, making manual review and categorization impractical and costly. Secondly, complaints represent a goldmine of actionable insights.  Understanding *what* customers are complaining about, *why* they are complaining, and *how* strongly they feel allows businesses to identify product defects, service failures, process inefficiencies, and emerging trends.  Thirdly, structured complaint data is crucial for automating workflows.  For example, automatically routing complaints to the correct department, triggering service recovery processes, or flagging urgent issues for immediate attention.  Finally, regulatory compliance often requires businesses to track and analyze customer complaints to demonstrate responsiveness and identify systemic issues.  Without effective parsing, this compliance becomes significantly more difficult.  
+
+Ignoring this data means missing opportunities to improve products, services, and customer satisfaction, ultimately impacting revenue and brand reputation.  A robust complaint parsing system moves beyond simply *collecting* complaints to actively *learning* from them.
+
+### 2. Core Principles and Concepts
+
+At the heart of this domain lie several core NLP principles:
+
+* **Named Entity Recognition (NER):** Identifying and classifying key entities within the complaint text. These entities might include product names, service types, locations, dates, monetary amounts, and employee names.  Crucially, domain-specific NER is vital – recognizing “battery life” as a *feature* of a product, rather than just two separate words.
+* **Relation Extraction:** Determining the relationships between identified entities. For example, understanding that a complaint about “slow shipping” *relates to* the “delivery service” and *impacts* the “customer experience.”
+* **Sentiment Analysis:**  Determining the emotional tone of the complaint – positive, negative, or neutral.  More granular sentiment analysis can identify specific emotions like anger, frustration, or disappointment.  Sentiment isn’t just about overall polarity; understanding *why* a customer feels a certain way is critical.
+* **Topic Modeling:** Discovering the underlying themes or topics present in a collection of complaints. This can help identify recurring issues that might not be immediately obvious.
+* **Intent Recognition:**  Identifying the customer’s goal or desired outcome.  Are they requesting a refund, reporting a bug, asking for assistance, or simply expressing dissatisfaction?
+* **Dependency Parsing:** Analyzing the grammatical structure of sentences to understand the relationships between words and phrases. This is crucial for accurate relation extraction.
+* **Semantic Role Labeling (SRL):** Identifying the semantic roles of different phrases in a sentence (e.g., agent, patient, instrument).  This helps understand *who* did *what* to *whom*.
+
+The ultimate goal is to transform unstructured text into a structured representation, typically a JSON object, containing these extracted elements.  The quality of this structured data directly impacts the effectiveness of downstream applications.
+
+### 3. Major Sub-fields or Specialisations
+
+While broadly focused on complaint parsing, several specializations exist:
+
+* **Channel-Specific Parsing:** Complaints expressed via chat differ significantly from those in formal emails or lengthy survey responses.  Chat complaints are often shorter, more informal, and contain slang or abbreviations.  Specialized models are needed to handle these variations.
+* **Product/Service Specific Parsing:**  Complaints about financial services will have different entities and relationships than complaints about consumer electronics.  Domain adaptation is crucial.  A model trained on electronics complaints will likely perform poorly on financial complaints.
+* **Multi-lingual Complaint Parsing:**  Many businesses serve a global customer base.  Developing models that can accurately parse complaints in multiple languages is essential. This often involves machine translation as a pre-processing step, but ideally, models should be trained directly on multilingual data.
+* **Root Cause Analysis (RCA) Integration:**  Moving beyond simply identifying *what* is wrong to understanding *why* it is wrong. This often involves combining complaint parsing with other data sources, such as system logs and operational data.
+* **Automated Response Generation:**  Using the parsed complaint data to automatically generate personalized responses or suggest appropriate solutions. This is a more advanced application that builds upon the foundation of accurate parsing.
+
+### 4. Typical Tools, Technologies, or Methodologies
+
+The toolkit for this domain is constantly evolving, but key technologies include:
+
+* **Python:** The dominant programming language for NLP.
+* **NLP Libraries:** spaCy, NLTK, Transformers (Hugging Face), Stanford CoreNLP.  Transformers, particularly pre-trained models like BERT, RoBERTa, and their variants, are currently state-of-the-art.
+* **Machine Learning Frameworks:** TensorFlow, PyTorch.
+* **Data Annotation Tools:**  Prodigy, Label Studio, Doccano.  High-quality annotated data is essential for training effective models.
+* **Vector Databases:** Pinecone, Chroma, Weaviate. Used for storing and retrieving embeddings of complaint text for semantic search and similarity analysis.
+* **Cloud Platforms:** AWS, Google Cloud, Azure.  Provide scalable infrastructure for training and deploying models.
+* **Regular Expressions (Regex):** Still useful for identifying specific patterns, such as order numbers or email addresses.
+* **Knowledge Graphs:**  Representing relationships between entities in a structured way, enabling more sophisticated reasoning and analysis.
+
+Methodologies often involve a combination of supervised learning (training models on labeled data), transfer learning (fine-tuning pre-trained models), and active learning (iteratively improving models by selectively labeling the most informative data points).
+
+### 5. Career Paths or Application Areas
+
+This domain offers a range of career opportunities:
+
+* **NLP Engineer:** Develops and deploys NLP models for complaint parsing.
+* **Data Scientist:**  Analyzes complaint data to identify trends and insights.
+* **Machine Learning Engineer:** Focuses on the infrastructure and scalability of machine learning systems.
+* **Computational Linguist:**  Applies linguistic principles to improve the accuracy and robustness of NLP models.
+* **CRM Analyst:**  Uses parsed complaint data to improve customer relationship management processes.
+* **Product Manager:**  Leverages complaint insights to inform product development decisions.
+
+Application areas extend beyond CRM to include:
+
+* **Fraud Detection:** Identifying fraudulent claims or complaints.
+* **Risk Management:**  Identifying potential risks based on customer feedback.
+* **Brand Monitoring:**  Tracking brand reputation and identifying negative sentiment.
+* **Quality Assurance:**  Identifying product defects and service failures.
+* **Regulatory Compliance:**  Meeting regulatory requirements for complaint handling.
+
+The future of this domain lies in developing more sophisticated models that can understand the nuances of human language and provide actionable insights to businesses.  The increasing availability of large language models (LLMs) and advancements in few-shot learning are poised to further revolutionize this field.
+
+---
+
+|Sr.No
+|Name of Branch
+|Address
+|1
+|ANAND - Nandan Bunglows Branch
+|4, Nandan Bunglows, A.V. Road, Opp. Radhaswami Bunglows, A.V Road, Anand, Gujarat - 388001.
+|2
+|FORT - Gayatri Chambers Branch
+|Gayatri Chambers, 2nd Floor, 25/27, Dr. V. B. Gandhi Marg, Fort, Mumbai - 400001.
+|3
+|LOWER PAREL - Trade World Branch
+|603 B-WING, TRADE WORLD KAMALA CITY, SENAPATI BAPAT MARG, LOWER PAREL, MUMBAI-400013.
+|4
+|MATUNGA EAST - Meru Tower Branch
+|202, MERU TOWER, A WING, JAME JAMSHED ROAD, MATUNGA EAST MUMBAI-400019.
+|5
+|VILE PARLE WEST - Jai Hind Society Branch
+|PADMAJ PLOT NO. 33, JAI HIND SOCIETY, NS ROAD 11, J.V.P.D. SCHEME, VILE PARLE WEST, MUMBAI-400049.
+|6
+|BANDRA WEST - Dheeraj Plaza Branch
+|402, DHEERAJ PLAZA, OPP. BANDRA POLICE STATION, HILL ROAD, BANDRA-WEST MUMBAI-400050.
+|7
+|MALAD WEST - Lotus Business Park Branch
+|OFFICE NO.402, LOTUS BUSINESS PARK PREMISES CO-OP LTD, 4TH FLOOR, DALL MILL ROAD, CHINCHOLI, MALAD WEST MUMBAI-400064.
+|8
+|SAKINAKA - L&T Emerald Isle Branch
+|1006, TOWER-5, 1T EMERALD ISLE, SAKI VIHAR ROAD, LT POWAI, SAKINAKA MUMBAI-400072.
+|9
+|GHATKOPAR EAST - Mahavir Commercial Complex Branch
+|106, 1ST FLR MAHAVEER COMMERCIAL COMPLEX, M. G. ROAD DERASAR LANE, GHATKOPAR EAST MUMBAI-400077.
+|10
+|BORIVALI WEST - New Dharmashetra Branch
+|1ST FLR, NEW DHARMKSHETRA NO.2, CO-OP HSG SOC. LTD, PLOT NO.49, DR. PALKAR RD, NEAR AMBEMATA TEMPLE, BORIVALI WEST, MUMBAI-400092.
+|11
+|BORIVALI WEST - Veena Santoor Branch
+|SHOP No.18, C WING, VEENA SANTOOR CHS LTD., SAI BABA NGR EXTENTION ROAD, Opp. KAMALA VIHAR SPORTS CLUB, BORIVALI WEST, MUMBAI-400092.
+|12
+|KANDIVALI - Akurli Branch
+|Shop - 210, Kalpataru Avenue, Akurli Road, Kandivali East, Mumbai - 400101.
+|13
+|THANE - Purnima Bldg Branch
+|GROUND FLR, 7 PURNIMA BLDG, DADA PATIL Road, OPP THANE RLY STN, THANE-400601.
+|14
+|VASHI - Siddhivinayak Bldg Branch
+|105, 1ST FLOOR, SIDDHIVINAYAK BLDG, PLOT NO.29/A, SECTOR 19/C, NEAR MSEB SUB STATION, VASHI, NAVI MUMBAI-400703.
+|15
+|BHAYANDER WEST - Saifee Villa Branch
+|GROUND FLOOR, SAIFEE VILLA, J.P. THAKUR MARG, NEAR POST OFFICE, BHAYANDER WEST, MUMBAI-401101.
+|16
+|BHAYANDER WEST - Venkatesh Plaza Branch
+|SHOP NO 11, VENKATESH PLAZA BALAJI NAGAR, OPP PADMAVATI TOWER, BHAYANDER (W), THANE-401101.
+|17
+|BHAYANDER WEST - Sankalp Apartment Branch
+|GROUND FLOOR, SANKALP APT, .J.P. THAKUR MARG, BHAYANDER WEST, MUMBAI-401101.
+|18
+|MIRA ROAD - N.G Estate Branch
+|A/2-16, N G ESTATE CO OP HSG LTD, 1ST FLR, NEAR OLD PETROL PUMP, MIRA BHAYANDER ROAD, MIRA ROAD EAST, THANE-401107.
+|19
+|PUNE - Vishrantwadi Branch
+|F - 703, Treedom Park Society, Alandi Road, Near DRDO, Vishrantwadi, Pune - 411015.
+|20
+|PUNE - Erandwane Branch
+|OFFICE NO. 52, SHARDA TOWER B, EARNDWANE, SURVEY NO. 15, PUNE, PUNE-411029.
+|21
+|GANGAPUR ROAD - Krishna Enclave Branch
+|502, 6TH FLOOR, KRISHNA ENCLAVE, NEAR JEHAN CIRCLE, GANGAPUR ROAD, NASHIK-422005.
+|22
+|JABALPUR - Chaggar Farms Branch
+|B-10, CHAGGAR FARMS, NEAR RAJUL TOWNSHIP, TILHARI, JABALPUR-482020.
+|23
+|SALEMSALEM- MALLIKUTTAI
+|1/267, MANNATHAN KAVALAVE, OMALUR TK, MALLIKUTTAI, SALEMSALEM-636503.
+|24
+|KOLKATA - India Exchange Place Branch
+|12, INDIA EXCHANGE PLACE, JUTE HOUSE, 4TH FLOOR, KOLKATA, KOLKATA-700001.
+|25
+|Borivali-Tecno IT Park
+|1109 TECNO IT PARK, NEW LINK ROAD, OPP. EKSAR METRO STATION, BORIVALI WEST, MUMBAI - 400092.
+|26
+|Navi Mumbai-The Landmark
+|Office No.1112, The Landmark, 11th Floor, Plot No.26A, Sector-07, Kharghar, NAVI MUMBAI, THANE, MAHARASHTRA 410210.
+|27
+|Fort-Poddar Chambers
+|317, PODAR CHAMBERS, SA BRELVI ROAD, FORT, MUMBAI-400001
+
+---
+
+**AP** (*Branch/Authorised Person*): AP refers to the individual at a branch location who is empowered to handle and potentially resolve customer complaints.
+*Domain*: Customer Complaint Parsing & SLM (Service Level Management)
+*Example*: The system flags complaints requiring AP intervention based on severity and potential financial impact.

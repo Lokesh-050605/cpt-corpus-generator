@@ -1,344 +1,341 @@
-from typing import TypedDict, List, Dict, Annotated
-import operator
-from langgraph.graph import StateGraph, END
-from pathlib import Path
-import json
+# orchestrator.py
+"""
+CPT Data Collector — Main Orchestrator
+=======================================
+Pipeline (LangGraph state-machine):
 
-from src.agents.document_parser import DocumentParser
-from src.agents.knowledge_extractor import KnowledgeExtractor
-from src.agents.llm_expansion_agent import LLMExpansionAgent
-from src.agents.web_research_agent import WebResearchAgent
-from src.agents.data_quality_agent import DataQualityAgent
-from src.config import OUTPUT_DIR, MAX_TERMS_TO_SEARCH
-from src.utils import setup_logger, save_json, print_banner, print_progress
+  ┌─────────────────┐
+  │  parse_documents│  Stage 1 — DocumentParser  (PDF/DOCX/TXT/MD/HTML + OCR)
+  └────────┬────────┘
+           │
+  ┌────────▼────────┐
+  │ analyze_markdown│  Stage 2 — MarkdownAnalyzer
+  │                 │   a) clean markdown (regex)
+  │                 │   b) extract knowledge (regex)
+  │                 │   c) LLM → corpus-building PLAN
+  └────────┬────────┘
+           │
+     ┌─────┴──────┐
+     │            │
+  ┌──▼──┐     ┌───▼──┐
+  │ LLM │     │ Web  │  Stage 3-A / 3-B  (run in sequence; could be parallel)
+  │ gen │     │search│
+  └──┬──┘     └───┬──┘
+     │             │
+     └──────┬──────┘
+            │
+  ┌─────────▼───────┐
+  │ quality_control │  Stage 4 — DataQualityAgent
+  └────────┬────────┘
+           │
+  ┌────────▼────────┐
+  │    finalize     │  Stage 5 — save JSONL / TXT / metadata
+  └─────────────────┘
+
+If no documents are present in data/input/ the pipeline skips Stage 1 and
+builds the corpus entirely from the LLM plan + web search.
+"""
+
+import json
+import sys
+from pathlib import Path
+from typing import TypedDict, List, Dict, Optional, Annotated
+import operator
+
+from langgraph.graph import StateGraph, END
+
+from src.agents.document_parser     import DocumentParser
+from src.agents.markdown_analyzer   import MarkdownAnalyzer
+from src.agents.llm_generation_agent import LLMGenerationAgent
+from src.agents.web_search_agent    import WebSearchAgent
+from src.agents.data_quality_agent  import DataQualityAgent
+from src.config                     import OUTPUT_DIR, MAX_TERMS_TO_SEARCH, INPUT_DIR
+from src.utils                      import setup_logger, save_json, print_banner
 
 logger = setup_logger(__name__)
 
-# Define the state schema
-class CPTCollectorState(TypedDict):
-    """State for the CPT Data Collector workflow"""
+
+# ─────────────────────────────────────────────────────────────────────────────
+# State schema
+# ─────────────────────────────────────────────────────────────────────────────
+
+class PipelineState(TypedDict):
     # Input
-    slm_requirements: str
-    input_documents: List[Dict]
-    
-    # Intermediate states
-    parsed_documents: List[Dict]
-    knowledge_base: Dict
-    expanded_abbreviations: List[Dict]
-    expanded_terms: List[Dict]
-    web_research_results: List[Dict]
-    document_url_content: List[Dict]
-    
-    # Final output
-    raw_corpus: List[str]
-    cleaned_corpus: List[str]
-    corpus_metadata: Dict
-    quality_analysis: Dict
+    slm_requirements:   str
+
+    # Stage 1 — parsed documents
+    parsed_docs:        List[Dict]
+    has_documents:      bool           # True iff at least one doc was parsed
+
+    # Stage 2 — analysis
+    cleaned_docs:       List[Dict]
+    knowledge:          Dict           # regex extractions
+    plan:               Dict           # LLM corpus-building plan
+
+    # Stage 3-A — LLM generated chunks
+    llm_chunks:         List[str]
+
+    # Stage 3-B — web search chunks
+    web_chunks:         List[str]
+
+    # Stage 4 — quality control
+    raw_corpus:         List[str]
+    cleaned_corpus:     List[str]
+    quality_analysis:   Dict
+
+    # Stage 5 — metadata
+    corpus_metadata:    Dict
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Orchestrator
+# ─────────────────────────────────────────────────────────────────────────────
 
 class CPTDataCollector:
-    """Main orchestrator for CPT data collection using LangGraph"""
-    
+    """
+    Main orchestrator.
+
+    Usage
+    -----
+    collector = CPTDataCollector()
+    state     = collector.run("Build a corpus for a telecom domain SLM")
+    """
+
     def __init__(self):
-        # Initialize all agents
-        self.doc_parser = DocumentParser()
-        self.knowledge_extractor = KnowledgeExtractor()
-        self.llm_agent = LLMExpansionAgent()
-        self.web_agent = WebResearchAgent()
-        self.quality_agent = DataQualityAgent()
-        
-        # Build the workflow graph
+        self.doc_parser  = DocumentParser()
+        self.md_analyzer = MarkdownAnalyzer()
+        self.llm_agent   = LLMGenerationAgent()
+        self.web_agent   = WebSearchAgent()
+        self.qa_agent    = DataQualityAgent()
+
         self.workflow = self._build_workflow()
-        self.app = self.workflow.compile()
-        
-        logger.info("CPTDataCollector initialized with all agents")
-    
+        self.app      = self.workflow.compile()
+        logger.info("CPTDataCollector orchestrator ready")
+
+    # ── Graph construction ────────────────────────────────────────────────────
+
     def _build_workflow(self) -> StateGraph:
-        """Build the LangGraph workflow"""
-        workflow = StateGraph(CPTCollectorState)
-        
-        # Add nodes (each agent's processing step)
-        workflow.add_node("parse_documents", self.parse_documents_node)
-        workflow.add_node("extract_knowledge", self.extract_knowledge_node)
-        workflow.add_node("expand_abbreviations", self.expand_abbreviations_node)
-        workflow.add_node("expand_terms", self.expand_terms_node)
-        workflow.add_node("research_web", self.research_web_node)
-        workflow.add_node("extract_doc_urls", self.extract_doc_urls_node)
-        workflow.add_node("assemble_corpus", self.assemble_corpus_node)
-        workflow.add_node("quality_control", self.quality_control_node)
-        workflow.add_node("finalize", self.finalize_node)
-        
-        # Define the workflow edges (linear pipeline)
-        workflow.set_entry_point("parse_documents")
-        workflow.add_edge("parse_documents", "extract_knowledge")
-        workflow.add_edge("extract_knowledge", "expand_abbreviations")
-        workflow.add_edge("expand_abbreviations", "expand_terms")
-        workflow.add_edge("expand_terms", "research_web")
-        workflow.add_edge("research_web", "extract_doc_urls")
-        workflow.add_edge("extract_doc_urls", "assemble_corpus")
-        workflow.add_edge("assemble_corpus", "quality_control")
-        workflow.add_edge("quality_control", "finalize")
-        workflow.add_edge("finalize", END)
-        
-        return workflow
-    
-    # Node implementations
-    
-    def parse_documents_node(self, state: CPTCollectorState) -> CPTCollectorState:
-        """Parse all input documents"""
-        print_banner("STEP 1: Parsing Documents")
-        
-        parsed_docs = self.doc_parser.parse_all_documents()
-        
-        state["parsed_documents"] = parsed_docs
-        logger.info(f"Parsed {len(parsed_docs)} documents")
-        
+        wf = StateGraph(PipelineState)
+
+        wf.add_node("parse_documents",  self._node_parse_documents)
+        wf.add_node("analyze_markdown", self._node_analyze_markdown)
+        wf.add_node("llm_generate",     self._node_llm_generate)
+        wf.add_node("web_search",       self._node_web_search)
+        wf.add_node("quality_control",  self._node_quality_control)
+        wf.add_node("finalize",         self._node_finalize)
+
+        wf.set_entry_point("parse_documents")
+        wf.add_edge("parse_documents",  "analyze_markdown")
+        wf.add_edge("analyze_markdown", "llm_generate")
+        wf.add_edge("llm_generate",     "web_search")
+        wf.add_edge("web_search",       "quality_control")
+        wf.add_edge("quality_control",  "finalize")
+        wf.add_edge("finalize",         END)
+
+        return wf
+
+    # ── Node implementations ──────────────────────────────────────────────────
+
+    def _node_parse_documents(self, state: PipelineState) -> PipelineState:
+        print_banner("STAGE 1 — Document Parsing")
+
+        docs = self.doc_parser.parse_all_documents(INPUT_DIR)
+
+        # Save individual markdown files for inspection
+        if docs:
+            md_out = OUTPUT_DIR / "parsed_markdown"
+            md_out.mkdir(parents=True, exist_ok=True)
+            for doc in docs:
+                self.doc_parser.save_markdown(doc, md_out)
+
+        has_docs = bool(docs)
+        if not has_docs:
+            logger.info(
+                "No documents found in data/input — pipeline will build corpus "
+                "from LLM + web only."
+            )
+
+        state["parsed_docs"]   = docs
+        state["has_documents"] = has_docs
         return state
-    
-    def extract_knowledge_node(self, state: CPTCollectorState) -> CPTCollectorState:
-        """Extract knowledge from parsed documents"""
-        print_banner("STEP 2: Extracting Knowledge")
-        
-        kb = self.knowledge_extractor.build_knowledge_base(state["parsed_documents"])
-        
-        state["knowledge_base"] = kb
-        logger.info(f"Built knowledge base with {len(kb['key_terms'])} terms")
-        
-        return state
-    
-    def expand_abbreviations_node(self, state: CPTCollectorState) -> CPTCollectorState:
-        """Expand abbreviations using LLM"""
-        print_banner("STEP 3: Expanding Abbreviations")
-        
-        abbreviations = state["knowledge_base"]["abbreviations"]
-        expanded = self.llm_agent.expand_abbreviations_batch(
-            abbreviations, 
-            max_items=30
+
+    def _node_analyze_markdown(self, state: PipelineState) -> PipelineState:
+        print_banner("STAGE 2 — Markdown Analysis & Planning")
+
+        result = self.md_analyzer.analyze(
+            parsed_docs      = state["parsed_docs"],
+            slm_requirements = state["slm_requirements"],
         )
-        
-        state["expanded_abbreviations"] = expanded
-        logger.info(f"Expanded {len(expanded)} abbreviations")
-        
-        return state
-    
-    def expand_terms_node(self, state: CPTCollectorState) -> CPTCollectorState:
-        """Expand key terms using LLM"""
-        print_banner("STEP 4: Expanding Key Terms")
-        
-        terms = state["knowledge_base"]["key_terms"]
-        snippets = state["knowledge_base"]["contextual_snippets"]
-        
-        expanded = self.llm_agent.expand_terms_batch(
-            terms,
-            contextual_snippets=snippets,
-            max_items=MAX_TERMS_TO_SEARCH
+
+        state["cleaned_docs"] = result["cleaned_docs"]
+        state["knowledge"]    = result["knowledge"]
+        state["plan"]         = result["plan"]
+
+        # Persist plan for inspection
+        save_json(result["plan"],      OUTPUT_DIR / "corpus_plan.json")
+        save_json(result["knowledge"], OUTPUT_DIR / "extracted_knowledge.json")
+
+        logger.info(
+            f"Plan ready | "
+            f"topics={len(result['plan'].get('topics_to_generate',[]))} "
+            f"queries={len(result['plan'].get('web_search_queries',[]))}"
         )
-        
-        state["expanded_terms"] = expanded
-        logger.info(f"Expanded {len(expanded)} terms")
-        
         return state
-    
-    def research_web_node(self, state: CPTCollectorState) -> CPTCollectorState:
-        """Research key terms on the web"""
-        print_banner("STEP 5: Web Research")
-        
-        # Get top terms for web research
-        terms = state["knowledge_base"]["key_terms"][:MAX_TERMS_TO_SEARCH]
-        
-        # Infer domain context from SLM requirements
-        domain_context = state.get("slm_requirements", "")[:100]
-        
-        web_content = self.web_agent.research_terms(
-            terms,
-            domain_context=domain_context,
-            extract_top_n=3
+
+    def _node_llm_generate(self, state: PipelineState) -> PipelineState:
+        print_banner("STAGE 3-A — LLM Content Generation")
+
+        chunks = self.llm_agent.generate_all(
+            plan         = state["plan"],
+            knowledge    = state["knowledge"],
+            cleaned_docs = state["cleaned_docs"],
         )
-        
-        state["web_research_results"] = web_content
-        logger.info(f"Collected {len(web_content)} web articles")
-        
+
+        state["llm_chunks"] = chunks
+        logger.info(f"LLM produced {len(chunks)} text chunks")
         return state
-    
-    def extract_doc_urls_node(self, state: CPTCollectorState) -> CPTCollectorState:
-        """Extract content from URLs found in documents"""
-        print_banner("STEP 6: Extracting Document URLs")
-        
-        doc_urls = state["knowledge_base"]["urls"]
-        
-        url_content = self.web_agent.extract_from_document_urls(doc_urls)
-        
-        state["document_url_content"] = url_content
-        logger.info(f"Extracted {len(url_content)} URL contents")
-        
+
+    def _node_web_search(self, state: PipelineState) -> PipelineState:
+        print_banner("STAGE 3-B — Web Search & Extraction")
+
+        chunks = self.web_agent.run_from_plan(
+            plan      = state["plan"],
+            knowledge = state["knowledge"],
+            extract_top_n = 3,
+        )
+
+        state["web_chunks"] = chunks
+        logger.info(f"Web agent produced {len(chunks)} text chunks")
         return state
-    
-    def assemble_corpus_node(self, state: CPTCollectorState) -> CPTCollectorState:
-        """Assemble raw corpus from all sources"""
-        print_banner("STEP 7: Assembling Corpus")
-        
-        corpus = []
-        
-        # 1. Original document texts
-        for doc in state["parsed_documents"]:
-            corpus.append(doc["text"])
-        
-        # 2. Expanded abbreviations
-        for abbrev in state["expanded_abbreviations"]:
-            if "definition" in abbrev and abbrev["definition"]:
-                text = f"{abbrev.get('full_form', abbrev['abbreviation'])}: {abbrev['definition']}"
-                if "example" in abbrev and abbrev["example"]:
-                    text += f" Example: {abbrev['example']}"
-                corpus.append(text)
-        
-        # 3. Expanded terms
-        for term in state["expanded_terms"]:
-            if "definition" in term and term["definition"]:
-                text = f"{term['term']}: {term['definition']}"
-                if "example" in term and term["example"]:
-                    text += f" {term['example']}"
-                corpus.append(text)
-        
-        # 4. Web research results
-        for article in state["web_research_results"]:
-            corpus.append(article["text"])
-        
-        # 5. Document URL content
-        for url_content in state["document_url_content"]:
-            corpus.append(url_content["text"])
-        
-        state["raw_corpus"] = corpus
-        logger.info(f"Assembled raw corpus: {len(corpus)} texts")
-        
+
+    def _node_quality_control(self, state: PipelineState) -> PipelineState:
+        print_banner("STAGE 4 — Quality Control")
+
+        raw_corpus = state["llm_chunks"] + state["web_chunks"]
+        state["raw_corpus"] = raw_corpus
+        logger.info(f"Raw corpus size: {len(raw_corpus)} chunks")
+
+        cleaned     = self.qa_agent.clean_corpus(raw_corpus)
+        analysis    = self.qa_agent.analyze_corpus_quality(cleaned)
+
+        state["cleaned_corpus"]   = cleaned
+        state["quality_analysis"] = analysis
         return state
-    
-    def quality_control_node(self, state: CPTCollectorState) -> CPTCollectorState:
-        """Apply quality control and cleaning"""
-        print_banner("STEP 8: Quality Control")
-        
-        raw_corpus = state["raw_corpus"]
-        
-        # Clean and deduplicate
-        cleaned_corpus = self.quality_agent.clean_corpus(raw_corpus)
-        
-        # Analyze quality
-        quality_analysis = self.quality_agent.analyze_corpus_quality(cleaned_corpus)
-        
-        state["cleaned_corpus"] = cleaned_corpus
-        state["quality_analysis"] = quality_analysis
-        
-        logger.info(f"Quality control complete: {len(cleaned_corpus)} texts")
-        
-        return state
-    
-    def finalize_node(self, state: CPTCollectorState) -> CPTCollectorState:
-        """Finalize and prepare metadata"""
-        print_banner("STEP 9: Finalizing Corpus")
-        
-        metadata = {
-            "slm_requirements": state.get("slm_requirements", ""),
-            "source_documents": len(state["parsed_documents"]),
-            "abbreviations_expanded": len(state["expanded_abbreviations"]),
-            "terms_expanded": len(state["expanded_terms"]),
-            "web_articles": len(state["web_research_results"]),
-            "document_urls": len(state["document_url_content"]),
-            "raw_corpus_size": len(state["raw_corpus"]),
-            "final_corpus_size": len(state["cleaned_corpus"]),
-            "quality_metrics": state["quality_analysis"]
+
+    def _node_finalize(self, state: PipelineState) -> PipelineState:
+        print_banner("STAGE 5 — Finalising & Saving")
+
+        meta = {
+            "slm_requirements":      state["slm_requirements"],
+            "has_source_documents":  state["has_documents"],
+            "source_documents":      len(state["parsed_docs"]),
+            "llm_chunks_generated":  len(state["llm_chunks"]),
+            "web_chunks_collected":  len(state["web_chunks"]),
+            "raw_corpus_size":       len(state["raw_corpus"]),
+            "final_corpus_size":     len(state["cleaned_corpus"]),
+            "quality_metrics":       state["quality_analysis"],
+            "plan_summary": {
+                "domain":   state["plan"].get("domain_summary", ""),
+                "topics":   len(state["plan"].get("topics_to_generate", [])),
+                "queries":  len(state["plan"].get("web_search_queries", [])),
+                "terms":    len(state["plan"].get("terms_to_define", [])),
+            },
         }
-        
-        state["corpus_metadata"] = metadata
-        
-        logger.info("Corpus finalized")
-        logger.info(f"  Final size: {metadata['final_corpus_size']} texts")
-        logger.info(f"  Total words: {metadata['quality_metrics']['total_words']}")
-        
+        state["corpus_metadata"] = meta
+
+        self._save_results(state)
         return state
-    
-    def run(self, slm_requirements: str = "") -> Dict:
-        """Run the complete CPT data collection pipeline"""
-        print_banner("CPT DATA COLLECTOR - Starting Pipeline")
-        
-        # Initial state
-        initial_state = {
-            "slm_requirements": slm_requirements,
-            "input_documents": [],
-            "parsed_documents": [],
-            "knowledge_base": {},
-            "expanded_abbreviations": [],
-            "expanded_terms": [],
-            "web_research_results": [],
-            "document_url_content": [],
-            "raw_corpus": [],
-            "cleaned_corpus": [],
-            "corpus_metadata": {},
-            "quality_analysis": {}
-        }
-        
-        # Run the workflow
-        final_state = self.app.invoke(initial_state)
-        
-        # Save results
-        self._save_results(final_state)
-        
-        print_banner("Pipeline Complete!")
-        
-        return final_state
-    
-    def _save_results(self, state: CPTCollectorState):
-        """Save all results to files"""
-        logger.info("Saving results...")
-        
-        # Save cleaned corpus as JSONL (standard training format)
-        corpus_file = OUTPUT_DIR / "training_corpus.jsonl"
-        with open(corpus_file, 'w', encoding='utf-8') as f:
+
+    # ── Persistence ───────────────────────────────────────────────────────────
+
+    def _save_results(self, state: PipelineState):
+        OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+
+        # JSONL — standard SLM fine-tuning format
+        jsonl_path = OUTPUT_DIR / "training_corpus.jsonl"
+        with open(jsonl_path, "w", encoding="utf-8") as f:
             for i, text in enumerate(state["cleaned_corpus"]):
                 json.dump({"id": i, "text": text}, f, ensure_ascii=False)
-                f.write('\n')
-        
-        # Save as plain text
-        corpus_txt = OUTPUT_DIR / "training_corpus.txt"
-        with open(corpus_txt, 'w', encoding='utf-8') as f:
-            f.write('\n\n---\n\n'.join(state["cleaned_corpus"]))
-        
-        # Save metadata
-        save_json(state["corpus_metadata"], OUTPUT_DIR / "corpus_metadata.json")
-        
-        # Save knowledge base
-        save_json(state["knowledge_base"], OUTPUT_DIR / "knowledge_base.json")
-        
-        # Save expanded abbreviations
-        save_json(state["expanded_abbreviations"], OUTPUT_DIR / "expanded_abbreviations.json")
-        
-        # Save expanded terms
-        save_json(state["expanded_terms"], OUTPUT_DIR / "expanded_terms.json")
-        
-        logger.info(f"Results saved to {OUTPUT_DIR}")
-        logger.info(f"  - training_corpus.jsonl ({len(state['cleaned_corpus'])} texts)")
-        logger.info(f"  - training_corpus.txt")
-        logger.info(f"  - corpus_metadata.json")
-        logger.info(f"  - knowledge_base.json")
+                f.write("\n")
 
-# CLI interface
+        # Plain text
+        txt_path = OUTPUT_DIR / "training_corpus.txt"
+        txt_path.write_text(
+            "\n\n---\n\n".join(state["cleaned_corpus"]),
+            encoding="utf-8",
+        )
+
+        # Metadata & artefacts
+        save_json(state["corpus_metadata"], OUTPUT_DIR / "corpus_metadata.json")
+        save_json(state["plan"],            OUTPUT_DIR / "corpus_plan.json")
+        save_json(state["knowledge"],       OUTPUT_DIR / "extracted_knowledge.json")
+
+        logger.info(f"All outputs saved to: {OUTPUT_DIR}")
+        logger.info(f"  training_corpus.jsonl — {len(state['cleaned_corpus'])} entries")
+        logger.info(f"  training_corpus.txt")
+        logger.info(f"  corpus_metadata.json")
+        logger.info(f"  corpus_plan.json")
+        logger.info(f"  extracted_knowledge.json")
+        if state["has_documents"]:
+            logger.info(f"  parsed_markdown/   — individual .md files")
+
+    # ── Public entry point ────────────────────────────────────────────────────
+
+    def run(self, slm_requirements: str = "") -> Dict:
+        """
+        Execute the full pipeline.
+
+        Parameters
+        ----------
+        slm_requirements : str
+            Natural-language description of what the SLM should know / do.
+            If empty, a generic domain is assumed.
+
+        Returns
+        -------
+        final_state : Dict  (PipelineState)
+        """
+        print_banner("CPT DATA COLLECTOR — Pipeline Start")
+
+        initial_state: PipelineState = {
+            "slm_requirements": slm_requirements or "General-purpose technical assistant",
+            "parsed_docs":      [],
+            "has_documents":    False,
+            "cleaned_docs":     [],
+            "knowledge":        {},
+            "plan":             {},
+            "llm_chunks":       [],
+            "web_chunks":       [],
+            "raw_corpus":       [],
+            "cleaned_corpus":   [],
+            "quality_analysis": {},
+            "corpus_metadata":  {},
+        }
+
+        final_state = self.app.invoke(initial_state)
+
+        # ── Summary ──────────────────────────────────────────────────────────
+        print_banner("Pipeline Complete ✓")
+        meta = final_state["corpus_metadata"]
+        qa   = final_state["quality_analysis"]
+
+        print(f"  Source documents  : {meta['source_documents']}")
+        print(f"  Has docs          : {meta['has_source_documents']}")
+        print(f"  LLM chunks        : {meta['llm_chunks_generated']}")
+        print(f"  Web chunks        : {meta['web_chunks_collected']}")
+        print(f"  Raw corpus        : {meta['raw_corpus_size']}")
+        print(f"  Final corpus      : {meta['final_corpus_size']} texts")
+        print(f"  Total words       : {qa.get('total_words', 0):,}")
+        print(f"  Avg quality score : {qa.get('avg_quality_score', 0):.2f}")
+
+        return final_state
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# CLI
+# ─────────────────────────────────────────────────────────────────────────────
+
 if __name__ == "__main__":
-    import sys
-    
+    slm_req = " ".join(sys.argv[1:]) if len(sys.argv) > 1 else ""
     collector = CPTDataCollector()
-    
-    # Get SLM requirements from command line or use default
-    slm_req = " ".join(sys.argv[1:]) if len(sys.argv) > 1 else "General domain understanding"
-    
-    print(f"\nSLM Requirements: {slm_req}\n")
-    
-    final_state = collector.run(slm_requirements=slm_req)
-    
-    print("\n" + "="*60)
-    print("FINAL STATISTICS")
-    print("="*60)
-    print(f"Source Documents: {final_state['corpus_metadata']['source_documents']}")
-    print(f"Abbreviations Expanded: {final_state['corpus_metadata']['abbreviations_expanded']}")
-    print(f"Terms Expanded: {final_state['corpus_metadata']['terms_expanded']}")
-    print(f"Web Articles: {final_state['corpus_metadata']['web_articles']}")
-    print(f"Final Corpus Size: {final_state['corpus_metadata']['final_corpus_size']} texts")
-    print(f"Total Words: {final_state['quality_analysis']['total_words']}")
-    print(f"Average Quality Score: {final_state['quality_analysis']['avg_quality_score']:.2f}")
-    print("="*60)
+    collector.run(slm_requirements=slm_req)

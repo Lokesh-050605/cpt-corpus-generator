@@ -1,0 +1,26 @@
+{
+  "slm_requirements": "We want to build a slm model that can be used to parse the user complain to structure json for furthur processing by the system.",
+  "has_source_documents": true,
+  "source_documents": 1,
+  "llm_chunks_generated": 20,
+  "web_chunks_collected": 1,
+  "raw_corpus_size": 21,
+  "final_corpus_size": 20,
+  "quality_metrics": {
+    "total_texts": 20,
+    "total_words": 4150,
+    "avg_text_length_words": 207.5,
+    "avg_quality_score": 0.785,
+    "min_quality": 0.7,
+    "max_quality": 0.8,
+    "high_quality_count": 17,
+    "medium_quality_count": 3,
+    "low_quality_count": 0
+  },
+  "plan_summary": {
+    "domain": "We want to build a slm model that can be used to parse the user complain to structure json for furthur processing by the system.",
+    "topics": 0,
+    "queries": 1,
+    "terms": 15
+  }
+}
